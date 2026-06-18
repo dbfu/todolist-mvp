@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== 用户（保留模板基础 model，供后续登录迭代） ====================
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique @db.VarChar(100)
+  password  String   @db.VarChar(255)
+  name      String   @db.VarChar(50)
+  phone     String?  @db.VarChar(20)
+  role      Role     @default(USER)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+enum Role {
+  USER  // 普通用户
+  ADMIN // 管理员
+}
+
+// ==================== 任务（TodoList MVP 核心实体） ====================
+
+model Task {
+  id          String   @id @default(cuid())
+  title       String   @db.VarChar(200) // 任务标题，必填，业务层校验 trim 后非空
+  note        String?  @db.Text          // 备注，可空
+  priority    Priority @default(MID)
+  dueDate     DateTime? @map("due_date") // 截止日期（仅日期，存为当天 00:00:00）
+  done        Boolean  @default(false)
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // 后续迭代可加：userId Int? @map("user_id") 关联 User，实现多用户/同步
+  @@index([done, priority, createdAt])
+  @@index([dueDate])
+  @@map("tasks")
+}
+
+enum Priority {
+  HIGH // 高
+  MID  // 中
+  LOW  // 低
+}

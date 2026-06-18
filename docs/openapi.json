@@ -1,0 +1,78 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "TodoList MVP API",
+    "description": "TodoList 极简单页任务管理后端接口",
+    "version": "1.0.0"
+  },
+  "servers": [
+    { "url": "http://localhost:3000/api" }
+  ],
+  "components": {
+    "schemas": {
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "note": { "type": "string", "nullable": true },
+          "priority": { "type": "string", "enum": ["HIGH", "MID", "LOW"] },
+          "dueDate": { "type": "string", "format": "date-time", "nullable": true },
+          "done": { "type": "boolean" },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ApiResponse": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer" },
+          "data": {},
+          "message": { "type": "string" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/tasks": {
+      "post": {
+        "summary": "创建任务",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "title": { "type": "string" },
+                  "note": { "type": "string" },
+                  "priority": { "type": "string", "enum": ["HIGH", "MID", "LOW"] },
+                  "dueDate": { "type": "string", "format": "date" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "创建成功" }
+        }
+      },
+      "get": {
+        "summary": "任务列表",
+        "parameters": [
+          { "name": "filter", "in": "query", "schema": { "type": "string", "enum": ["all", "today", "todo", "done"] } }
+        ],
+        "responses": {
+          "200": { "description": "列表" }
+        }
+      }
+    },
+    "/tasks/{id}": {
+      "get": { "summary": "任务详情", "responses": { "200": { "description": "ok" } } },
+      "patch": { "summary": "更新任务", "responses": { "200": { "description": "ok" } } },
+      "delete": { "summary": "删除任务", "responses": { "200": { "description": "ok" } } }
+    }
+  }
+}
