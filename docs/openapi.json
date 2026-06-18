@@ -2,34 +2,106 @@
   "openapi": "3.0.0",
   "info": {
     "title": "TodoList MVP API",
-    "description": "TodoList 极简单页任务管理后端接口",
+    "description": "TodoList 极简单页任务管理后端接口。统一响应格式 { code, data, message }，code=0 表示成功。Base URL: /api",
     "version": "1.0.0"
   },
   "servers": [
     { "url": "http://localhost:3000/api" }
   ],
+  "tags": [{ "name": "task", "description": "任务管理" }],
   "components": {
     "schemas": {
+      "Priority": {
+        "type": "string",
+        "enum": ["HIGH", "MID", "LOW"],
+        "description": "优先级，排序权重 HIGH(3) > MID(2) > LOW(1)"
+      },
+      "TaskFilter": {
+        "type": "string",
+        "enum": ["all", "today", "todo", "done"],
+        "description": "all=全部；today=截止日期=今天(含已逾期未完成)；todo=未完成；done=已完成"
+      },
       "Task": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
-          "note": { "type": "string", "nullable": true },
-          "priority": { "type": "string", "enum": ["HIGH", "MID", "LOW"] },
-          "dueDate": { "type": "string", "format": "date-time", "nullable": true },
+          "id": { "type": "string", "description": "cuid" },
+          "title": { "type": "string", "description": "标题（trim 后保存）" },
+          "note": { "type": "string", "nullable": true, "description": "备注" },
+          "priority": { "$ref": "#/components/schemas/Priority" },
+          "dueDate": { "type": "string", "format": "date-time", "nullable": true, "description": "截止日期，存为当天 00:00:00" },
           "done": { "type": "boolean" },
-          "completedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "completedAt": { "type": "string", "format": "date-time", "nullable": true, "description": "完成时间；done=false 时为 null" },
           "createdAt": { "type": "string", "format": "date-time" },
           "updatedAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["id", "title", "priority", "done", "createdAt", "updatedAt"]
+      },
+      "CreateTaskInput": {
+        "type": "object",
+        "required": ["title"],
+        "properties": {
+          "title": { "type": "string", "description": "必填，trim 后非空，最长 200" },
+          "note": { "type": "string" },
+          "priority": { "$ref": "#/components/schemas/Priority", "default": "MID" },
+          "dueDate": { "type": "string", "format": "date", "description": "ISO 日期 YYYY-MM-DD，可选" }
+        }
+      },
+      "UpdateTaskInput": {
+        "type": "object",
+        "description": "任意子集；title 若提供则 trim 后非空",
+        "properties": {
+          "title": { "type": "string" },
+          "note": { "type": "string", "nullable": true },
+          "priority": { "$ref": "#/components/schemas/Priority" },
+          "dueDate": { "type": "string", "format": "date", "nullable": true },
+          "done": { "type": "boolean", "description": "false→true 写 completedAt；true→false 清空" }
         }
       },
       "ApiResponse": {
         "type": "object",
         "properties": {
-          "code": { "type": "integer" },
-          "data": {},
+          "code": { "type": "integer", "description": "0=成功；1001=参数错误；1004=资源不存在；50000=服务器内部错误" },
+          "data": { "description": "业务数据，可为对象/数组/null" },
           "message": { "type": "string" }
+        },
+        "required": ["code", "message"]
+      },
+      "Error": {
+        "allOf": [
+          { "$ref": "#/components/schemas/ApiResponse" },
+          {
+            "type": "object",
+            "properties": { "data": { "type": "null", "default": null } }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "参数错误 (code=1001)",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "code": 1001, "data": null, "message": "标题不能为空" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "资源不存在 (code=1004)",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "code": 1004, "data": null, "message": "任务不存在" }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "服务器内部错误 (code=50000)",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" },
+            "example": { "code": 50000, "data": null, "message": "服务器内部错误" }
+          }
         }
       }
     }
@@ -37,42 +109,150 @@
   "paths": {
     "/tasks": {
       "post": {
+        "tags": ["task"],
         "summary": "创建任务",
+        "description": "title 必填且 trim 后非空，否则 1001；priority 默认 MID；dueDate 为 ISO 日期。",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["title"],
-                "properties": {
-                  "title": { "type": "string" },
-                  "note": { "type": "string" },
-                  "priority": { "type": "string", "enum": ["HIGH", "MID", "LOW"] },
-                  "dueDate": { "type": "string", "format": "date" }
+              "schema": { "$ref": "#/components/schemas/CreateTaskInput" },
+              "example": { "title": "买牛奶", "note": "", "priority": "MID", "dueDate": "2026-06-18" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Task" } } }
+                  ]
                 }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      },
+      "get": {
+        "tags": ["task"],
+        "summary": "任务列表",
+        "description": "返回已按规范排序的数组：未完成在前 → 优先级 HIGH>MID>LOW → createdAt 倒序。",
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/TaskFilter" },
+            "default": "all"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/Task" } } } }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/tasks/{id}": {
+      "parameters": [
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+      ],
+      "get": {
+        "tags": ["task"],
+        "summary": "任务详情",
+        "responses": {
+          "200": {
+            "description": "详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Task" } } }
+                  ]
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      },
+      "patch": {
+        "tags": ["task"],
+        "summary": "更新任务",
+        "description": "任意子集更新。title 若提供则 trim 后非空(1001)；done 由 false→true 写 completedAt，true→false 清空。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateTaskInput" },
+              "examples": {
+                "complete": { "summary": "标记完成", "value": { "done": true } },
+                "edit": { "summary": "编辑内容", "value": { "title": "买牛奶和面包", "priority": "HIGH", "dueDate": "2026-06-19" } }
               }
             }
           }
         },
         "responses": {
-          "201": { "description": "创建成功" }
+          "200": {
+            "description": "更新成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/Task" } } }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" }
         }
       },
-      "get": {
-        "summary": "任务列表",
-        "parameters": [
-          { "name": "filter", "in": "query", "schema": { "type": "string", "enum": ["all", "today", "todo", "done"] } }
-        ],
+      "delete": {
+        "tags": ["task"],
+        "summary": "删除任务",
         "responses": {
-          "200": { "description": "列表" }
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "type": "null" } } }
+                  ]
+                },
+                "example": { "code": 0, "data": null, "message": "success" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
-    },
-    "/tasks/{id}": {
-      "get": { "summary": "任务详情", "responses": { "200": { "description": "ok" } } },
-      "patch": { "summary": "更新任务", "responses": { "200": { "description": "ok" } } },
-      "delete": { "summary": "删除任务", "responses": { "200": { "description": "ok" } } }
     }
   }
 }
