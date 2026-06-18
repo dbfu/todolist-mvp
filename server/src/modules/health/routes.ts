@@ -1,32 +1,17 @@
 import type { FastifyPluginAsync } from 'fastify'
 
-// API 响应格式
-export interface ApiResponse<T = unknown> {
-  code: number
-  data: T
-  message: string
-}
+// 统一响应工具统一收敛到 shared/response，这里保持向后兼容导出
+export {
+  type ApiResponse,
+  ErrorCode,
+  success,
+  error,
+  BusinessException,
+  notFound,
+  paramError,
+} from '../../shared/response.js'
 
-// 错误码定义
-export const ErrorCode = {
-  SUCCESS: 0,
-  PARAM_ERROR: 1001,
-  AUTH_FAILED: 1002,
-  PERMISSION_DENIED: 1003,
-} as const
-
-// 成功响应
-export function success<T>(data: T, message = 'success'): ApiResponse<T> {
-  return { code: ErrorCode.SUCCESS, data, message }
-}
-
-// 错误响应
-export function error(
-  code: number,
-  message: string,
-): ApiResponse<null> {
-  return { code, data: null, message }
-}
+import { success } from '../../shared/response.js'
 
 // 健康检查路由
 export const healthRoutes: FastifyPluginAsync = async (fastify) => {
